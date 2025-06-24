@@ -28,16 +28,23 @@ namespace JWTWebAPI.Controllers
         public IHttpActionResult Authenticate([FromBody] LoginRequest login)
         {
             var loginResponse = new LoginResponse { };
+            if (login == null)
+            {
+                return BadRequest("Login request cannot be null.");
+            }
+
             LoginRequest loginrequest = new LoginRequest { };
-            loginrequest.Username = login.Username.ToLower();
+            // Add null check for login.Username before calling ToLower()
+            loginrequest.Username = login.Username != null ? login.Username.ToLower() : null;
             loginrequest.Password = login.Password;
 
             IHttpActionResult response;
-            HttpResponseMessage responseMsg = new HttpResponseMessage();
+            // Initialize responseMsg
+            loginResponse.responseMsg = new HttpResponseMessage();
             bool isUsernamePasswordValid = false;
 
-            if (login != null)
-                isUsernamePasswordValid = loginrequest.Password == "admin" ? true : false;
+            // Simplified the existing null check as it's redundant after the initial null check for login
+            isUsernamePasswordValid = loginrequest.Password == "admin" ? true : false;
             // if credentials are valid
             if (isUsernamePasswordValid)
             {

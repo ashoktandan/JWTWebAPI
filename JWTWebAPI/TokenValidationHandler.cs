@@ -58,7 +58,10 @@ namespace JWTWebAPI
                 };
                 //extract and assign the user of the jwt
                 Thread.CurrentPrincipal = handler.ValidateToken(token, validationParameters, out securityToken);
-                HttpContext.Current.User = handler.ValidateToken(token, validationParameters, out securityToken);
+                if (HttpContext.Current != null)
+                {
+                    HttpContext.Current.User = handler.ValidateToken(token, validationParameters, out securityToken);
+                }
 
                 return base.SendAsync(request, cancellationToken);
             }
