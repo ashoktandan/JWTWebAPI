@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Security.Claims;
 using System.Web.Http;
 using JWTWebAPI.Models;
+using JWTWebAPI.Common; // Added for Result pattern
 
 namespace JWTWebAPI.Controllers
 {
@@ -22,35 +23,67 @@ namespace JWTWebAPI.Controllers
             return message;
         }
 
+        private Result<string, ErrorResponse> TryAuthenticateUser(LoginRequest loginRequest)
+        {
+            if (loginRequest == null)
+            {
+                return Result.Fail<string, ErrorResponse>(new ErrorResponse("Login request cannot be null.", "InvalidInput"));
+            }
+
+            // Normalize username for comparison if needed, though here it's already done before calling
+            // For this example, password check is simplified
+            bool isUsernamePasswordValid = loginRequest.Password == "admin";
+
+            if (isUsernamePasswordValid)
+            {
+                string token = createToken(loginRequest.Username);
+                return Result.Ok<string, ErrorResponse>(token);
+            }
+            else
+            {
+                return Result.Fail<string, ErrorResponse>(new ErrorResponse("Invalid username or password.", "Unauthorized"));
+            }
+        }
 
         [HttpPost]
         [Route("login")]
         public IHttpActionResult Authenticate([FromBody] LoginRequest login)
         {
-            var loginResponse = new LoginResponse { };
-            LoginRequest loginrequest = new LoginRequest { };
-            loginrequest.Username = login.Username.ToLower();
-            loginrequest.Password = login.Password;
-
-            IHttpActionResult response;
-            HttpResponseMessage responseMsg = new HttpResponseMessage();
-            bool isUsernamePasswordValid = false;
-
-            if (login != null)
-                isUsernamePasswordValid = loginrequest.Password == "admin" ? true : false;
-            // if credentials are valid
-            if (isUsernamePasswordValid)
+            // It's good practice to handle null input at the beginning of the public method as well.
+            if (login == null)
             {
-                string token = createToken(loginrequest.Username);
-                //return the token
-                return Ok<string>(token);
+                return Content(HttpStatusCode.BadRequest, new ErrorResponse("Login request cannot be null.", "InvalidInput"));
+            }
+
+            // Normalize username before passing to the authentication logic
+            LoginRequest normalizedLoginRequest = new LoginRequest
+            {
+                Username = login.Username?.ToLower(), // Ensure Username is not null before calling ToLower
+                Password = login.Password
+            };
+
+            var authenticationResult = TryAuthenticateUser(normalizedLoginRequest);
+
+            if (authenticationResult.IsSuccess)
+            {
+                return Ok(authenticationResult.Value); // Returns 200 OK with the token
             }
             else
             {
-                // if credentials are not valid send unauthorized status code in response
-                loginResponse.responseMsg.StatusCode = HttpStatusCode.Unauthorized;
-                response = ResponseMessage(loginResponse.responseMsg);
-                return response;
+                // Map the ErrorResponse to an appropriate IHttpActionResult
+                // For "Unauthorized" error code, return 401. Otherwise, could be 400 or 500.
+                if (authenticationResult.Error.ErrorCode == "Unauthorized")
+                {
+                    return Content(HttpStatusCode.Unauthorized, authenticationResult.Error);
+                }
+                // Handle other potential errors, e.g., bad input not caught by initial check
+                if (authenticationResult.Error.ErrorCode == "InvalidInput")
+                {
+                     return Content(HttpStatusCode.BadRequest, authenticationResult.Error);
+                }
+
+                // Generic fallback, though specific error mapping is better
+                return Content(HttpStatusCode.InternalServerError, authenticationResult.Error);
             }
         }
 
